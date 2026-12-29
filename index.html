@@ -470,3 +470,35 @@ draw();
   console.log('win check: start ' + start + ', all sunk ' + gone + ', one afloat ' + oneLeft + (ok ? ' PASS' : ' FAIL'));
 })();
 </script>
+<script>
+// Part 4 check, full board: fire at every square of a fixed fleet.
+// The win should come on the last ship square, and only there.
+(function () {
+  var t = [];
+  for (var r = 0; r < N; r++) {
+    t.push([]);
+    for (var c = 0; c < N; c++) t[r].push(-1);
+  }
+  var total = 0;
+  for (var i = 0; i < FLEET.length; i++) {
+    for (var k = 0; k < FLEET[i].len; k++) t[i][k] = i;
+    total += FLEET[i].len;
+  }
+  var sh = newShots();
+  var hp = newHealth();
+  var hits = 0;
+  var winAt = -1;
+  var shot = 0;
+  for (var r2 = 0; r2 < N; r2++) {
+    for (var c2 = 0; c2 < N; c2++) {
+      var res = fire(t, sh, hp, r2, c2);
+      shot++;
+      if (res == 'HIT' || res == 'SUNK') hits++;
+      if (winAt < 0 && allSunk(hp)) winAt = shot;
+    }
+  }
+  var last = (FLEET.length - 1) * N + FLEET[FLEET.length - 1].len;
+  var ok = hits == total && winAt == last;
+  console.log('win check, full board: hits ' + hits + ' of ' + total + ', win on shot ' + winAt + ' of ' + last + (ok ? ' PASS' : ' FAIL'));
+})();
+</script>
