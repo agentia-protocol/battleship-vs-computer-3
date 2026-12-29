@@ -385,6 +385,75 @@ function drawWar() {
   ctx.fillText('ARROWS AIM  ENTER FIRE', GX, 230);
 }
 
+// Part 4: the win check and restart.
+// The game ends when one side has no ships afloat.
+var over = false;
+
+function endGame(words) {
+  over = true;
+  msg = words + ' ENTER TO PLAY AGAIN.';
+  draw();
+}
+
+// Your shot. A win ends the game before the computer gets to fire.
+playerFire = function () {
+  if (!done || over) return;
+  var r = cur.r;
+  var c = cur.c;
+  var res = fire(eBoard, pShots, eHealth, r, c);
+  if (res == 'REPEAT') {
+    msg = 'ALREADY FIRED THERE.';
+    draw();
+    return;
+  }
+  youMsg = 'YOU FIRE AT ' + (c + 1) + ',' + (r + 1) + '. ' + shotWords(res);
+  if (allSunk(eHealth)) {
+    endGame('YOU WIN!');
+    return;
+  }
+  computerShot();
+};
+
+// Their shot. Their win is checked after each of their shots.
+var computerShotPart4 = computerShot;
+computerShot = function () {
+  if (over) return;
+  computerShotPart4();
+  if (allSunk(pHealth)) endGame('THEY WIN.');
+};
+
+// Enter or a click after the game is over starts a new one.
+var placeShipPart4 = placeShip;
+placeShip = function () {
+  if (over) {
+    restart();
+    return;
+  }
+  placeShipPart4();
+};
+
+// Puts everything back to the start: empty boards, full fleets, no shots.
+function restart() {
+  newBoard();
+  placed = [];
+  done = false;
+  dir = 0;
+  cur = {r: 0, c: 0};
+  cShots = newShots();
+  pShots = newShots();
+  pHealth = newHealth();
+  eHealth = newHealth();
+  youMsg = '';
+  over = false;
+  msg = 'NEW GAME. PLACE YOUR FIVE SHIPS.';
+  draw();
+}
+
+// R also starts a new game once the last one is over.
+document.addEventListener('keydown', function (e) {
+  if (over && (e.key == 'r' || e.key == 'R')) restart();
+});
+
 newBoard();
 draw();
 </script></body></html>
