@@ -5,7 +5,7 @@ A one-screen Battleship where you place five ships on a grid and fire at a compu
 **Done when:** One full game runs start to finish against the computer, the win check is tested, and it is played once through by me.
 
 - [x] Grid and ship placement
-- [ ] Computer firing and turn order
+- [x] Computer firing and turn order
 - [ ] Hit, miss and sunk tracking
 - [ ] Win check and restart
 
