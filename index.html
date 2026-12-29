@@ -139,6 +139,56 @@ function draw() {
   ctx.fillText('ARROWS R ENTER BKSP', GX, 230);
 }
 
+// Part 3: hit, miss and sunk tracking.
+// Shots live on their own grid: 0 = not fired yet, 1 = miss, 2 = hit.
+// Health counts the squares still afloat for each ship.
+function newShots() {
+  var s = [];
+  for (var r = 0; r < N; r++) {
+    s.push([]);
+    for (var c = 0; c < N; c++) s[r].push(0);
+  }
+  return s;
+}
+
+function newHealth() {
+  var h = [];
+  for (var i = 0; i < FLEET.length; i++) h.push(FLEET[i].len);
+  return h;
+}
+
+// Fires one shot at a square of a board. Returns 'REPEAT', 'MISS', 'HIT' or 'SUNK'.
+// The ship id that was hit is left in lastId, so the caller can name a sunk ship.
+var lastId = -1;
+function fire(boardA, shots, health, r, c) {
+  lastId = -1;
+  if (shots[r][c] != 0) return 'REPEAT';
+  var id = boardA[r][c];
+  if (id < 0) {
+    shots[r][c] = 1;
+    return 'MISS';
+  }
+  shots[r][c] = 2;
+  lastId = id;
+  health[id] -= 1;
+  if (health[id] == 0) return 'SUNK';
+  return 'HIT';
+}
+
+// True when every ship on this side has gone down.
+function allSunk(health) {
+  for (var i = 0; i < health.length; i++) if (health[i] > 0) return false;
+  return true;
+}
+
+// Wording for the message line after a shot.
+function shotWords(res) {
+  if (res == 'MISS') return 'SPLASH. MISS.';
+  if (res == 'HIT') return 'HIT.';
+  if (res == 'SUNK') return 'HIT. SUNK THE ' + FLEET[lastId].name + '!';
+  return 'ALREADY FIRED THERE.';
+}
+
 function pos(e) {
   var b = cv.getBoundingClientRect();
   return {x: (e.clientX - b.left) * 320 / b.width, y: (e.clientY - b.top) * 240 / b.height};
@@ -181,6 +231,160 @@ cv.addEventListener('contextmenu', function (e) {
 
 newBoard();
 draw();
-</script></body></html>
+// Part 2 (the computer's side): its fleet and its shots at your board.
+var eBoard = [];
+var cShots = newShots();
+var pHealth = newHealth();
+
+// Same fit test as canPlace, but on any board.
+function fitsOn(b, r, c, len, d) {
+  var cs = cellsOf(r, c, len, d);
+  for (var i = 0; i < cs.length; i++) {
+    var y = cs[i][0], x = cs[i][1];
+    if (x < 0 || x >= N || y < 0 || y >= N) return false;
+    if (b[y][x] != -1) return false;
+  }
+  return true;
+}
+
+// The computer drops its five ships at random, none touching.
+function placeEnemy() {
+  eBoard = [];
+  for (var r = 0; r < N; r++) {
+    eBoard.push([]);
+    for (var c = 0; c < N; c++) eBoard[r].push(-1);
+  }
+  for (var i = 0; i < FLEET.length; i++) {
+    var ok = false;
+    while (!ok) {
+      var r0 = Math.floor(Math.random() * N);
+      var c0 = Math.floor(Math.random() * N);
+      var d = Math.floor(Math.random() * 2);
+      ok = fitsOn(eBoard, r0, c0, FLEET[i].len, d);
+      if (ok) {
+        var cs = cellsOf(r0, c0, FLEET[i].len, d);
+        for (var k = 0; k < cs.length; k++) eBoard[cs[k][0]][cs[k][1]] = i;
+      }
+    }
+  }
+}
+
+// The computer fires at a square it has not tried yet, at your board.
+// It uses the same fire() and shotWords() as the tracking code above.
+function computerShot() {
+  var r, c;
+  do {
+    r = Math.floor(Math.random() * N);
+    c = Math.floor(Math.random() * N);
+  } while (cShots[r][c] != 0);
+  var res = fire(board, cShots, pHealth, r, c);
+  msg = 'THEY FIRE AT ' + (c + 1) + ',' + (r + 1) + '. ' + shotWords(res);
+  draw();
+}
+
+// Once the fleet is ready the computer fires back. Full turns come later.
+var placeShipBase = placeShip;
+placeShip = function () {
+  var was = done;
+  placeShipBase();
+  if (done && !was) {
+    placeEnemy();
+    computerShot();
+  }
+};
+
+// Part 3, your side: you fire at the computer's waters.
+// Your shots go on pShots, and eHealth counts the squares still afloat.
+var pShots = newShots();
+var eHealth = newHealth();
+var youMsg = '';
+
+function playerFire() {
+  if (!done) return;
+  var r = cur.r;
+  var c = cur.c;
+  var res = fire(eBoard, pShots, eHealth, r, c);
+  if (res == 'REPEAT') {
+    msg = 'ALREADY FIRED THERE.';
+    draw();
+    return;
+  }
+  youMsg = 'YOU FIRE AT ' + (c + 1) + ',' + (r + 1) + '. ' + shotWords(res);
+  computerShot();
+}
+
+// Once the fleet is ready, Enter and click fire instead of placing.
+var placeShipPart2 = placeShip;
+placeShip = function () {
+  if (done) {
+    playerFire();
+    return;
+  }
+  placeShipPart2();
+};
+
+// Arrows aim during the fight too.
+moveCursor = function (dr, dc) {
+  cur.r = Math.max(0, Math.min(N - 1, cur.r + dr));
+  cur.c = Math.max(0, Math.min(N - 1, cur.c + dc));
+  draw();
+};
+
+cv.addEventListener('mousemove', function (e) {
+  if (done) {
+    aimAt(e);
+    draw();
+  }
+});
+
+// The fight screen: their waters on the left, your board small on the right.
+var drawSetup = draw;
+draw = function () {
+  if (!done) {
+    drawSetup();
+    return;
+  }
+  drawWar();
+};
+
+function drawWar() {
+  ctx.fillStyle = '#001';
+  ctx.fillRect(0, 0, 320, 240);
+  ctx.font = '10px monospace';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#ff0';
+  ctx.fillText('BATTLESHIP', GX, 12);
+  ctx.fillStyle = '#aaa';
+  ctx.fillText('THEIRS', GX, 28);
+  ctx.fillText('YOURS', 200, 28);
+  for (var r = 0; r < N; r++) {
+    for (var c = 0; c < N; c++) {
+      var s = pShots[r][c];
+      ctx.fillStyle = s == 0 ? '#036' : (s == 1 ? '#468' : '#c00');
+      ctx.fillRect(GX + c * CELL + 1, GY + r * CELL + 1, CELL - 2, CELL - 2);
+      var t = cShots[r][c];
+      var col = board[r][c] >= 0 ? '#999' : '#036';
+      if (t == 1) col = '#468';
+      if (t == 2) col = '#c00';
+      ctx.fillStyle = col;
+      ctx.fillRect(200 + c * 8, 40 + r * 8, 7, 7);
+    }
+  }
+  ctx.strokeStyle = '#ff0';
+  ctx.strokeRect(GX + cur.c * CELL + 0.5, GY + cur.r * CELL + 0.5, CELL - 1, CELL - 1);
+  ctx.fillStyle = '#aaa';
+  ctx.fillText('THEIR FLEET', 200, 120);
+  for (var i = 0; i < FLEET.length; i++) {
+    ctx.fillStyle = eHealth[i] > 0 ? '#aaa' : '#c00';
+    ctx.fillText(FLEET[i].name + ' ' + (eHealth[i] > 0 ? 'AFLOAT' : 'SUNK'), 200, 130 + i * 12);
+  }
+  ctx.fillStyle = '#0ff';
+  ctx.fillText(youMsg, GX, 204);
+  ctx.fillText(msg, GX, 218);
+  ctx.fillStyle = '#888';
+  ctx.fillText('ARROWS AIM  ENTER FIRE', GX, 230);
+}
+
 newBoard();
 draw();
+</script></body></html>
