@@ -457,3 +457,16 @@ document.addEventListener('keydown', function (e) {
 newBoard();
 draw();
 </script></body></html>
+<script>
+// Part 4 check: the win check, run once at load. The result goes to the console.
+(function () {
+  var h = newHealth();
+  var start = allSunk(h);
+  for (var i = 0; i < h.length; i++) h[i] = 0;
+  var gone = allSunk(h);
+  h[2] = 1;
+  var oneLeft = allSunk(h);
+  var ok = !start && gone && !oneLeft;
+  console.log('win check: start ' + start + ', all sunk ' + gone + ', one afloat ' + oneLeft + (ok ? ' PASS' : ' FAIL'));
+})();
+</script>
