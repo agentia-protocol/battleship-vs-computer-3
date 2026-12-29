@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Battleship</title>
+<style>
+body{background:#000;margin:0;display:flex;justify-content:center;align-items:center;height:100vh}
+canvas{width:640px;height:480px;image-rendering:pixelated;background:#001}
+</style></head><body>
+<canvas id='s' width='320' height='240'></canvas>
+<script>
+// Theo's Battleship. Part 1: the grid and the fleet.
+// Keys: arrows move, R turns, Enter places, Backspace takes the last one back.
+// Mouse: move to aim, click to place, right click to turn.
+var N = 10, CELL = 16, GX = 20, GY = 40;
+var FLEET = [
+  {name: 'CARRIER', len: 5},
+  {name: 'BATTLESHIP', len: 4},
+  {name: 'CRUISER', len: 3},
+  {name: 'SUB', len: 3},
+  {name: 'DESTROYER', len: 2}
+];
+var cv = document.getElementById('s');
+var ctx = cv.getContext('2d');
+var board = [];
+var placed = [];
+var cur = {r: 0, c: 0};
+var dir = 0; // 0 = across, 1 = down
+var msg = '';
+var done = false;
+
+function newBoard() {
+  board = [];
+  for (var r = 0; r < N; r++) {
+    board.push([]);
+    for (var c = 0; c < N; c++) board[r].push(-1); // -1 is water
+  }
+}
+
+// The squares a ship would cover, from its start square.
+function cellsOf(r, c, len, d) {
+  var out = [];
+  for (var i = 0; i < len; i++) {
+    out.push(d == 0 ? [r, c + i] : [r + i, c]);
+  }
+  return out;
+}
+
+// Fits on the grid and touches no other ship.
+function canPlace(r, c, len, d) {
+  var cs = cellsOf(r, c, len, d);
+  for (var i = 0; i < cs.length; i++) {
+    var y = cs[i][0], x = cs[i][1];
+    if (x < 0 || x >= N || y < 0 || y >= N) return false;
+    if (board[y][x] != -1) return false;
+  }
+  return true;
+}
+
+function placeShip() {
+  if (done) return;
+  var i = placed.length;
+  var len = FLEET[i].len;
+  if (!canPlace(cur.r, cur.c, len, dir)) {
+    msg = 'NO ROOM THERE.';
+    draw();
+    return;
+  }
+  var cs = cellsOf(cur.r, cur.c, len, dir);
+  for (var k = 0; k < cs.length; k++) board[cs[k][0]][cs[k][1]] = i;
+  placed.push({r: cur.r, c: cur.c, len: len, dir: dir});
+  if (placed.length == FLEET.length) {
+    done = true;
+    msg = 'FLEET READY. ENEMY NEXT.';
+  } else {
+    msg = 'PLACED ' + FLEET[i].name + '. ' + (placed.length + 1) + ' OF 5 NEXT.';
+  }
+  draw();
+}
+
+// Takes back the last ship placed. Its start square and turn come back too.
+function undo() {
+  if (done || placed.length == 0) return;
+  var s = placed.pop();
+  var cs = cellsOf(s.r, s.c, s.len, s.dir);
+  for (var k = 0; k < cs.length; k++) board[cs[k][0]][cs[k][1]] = -1;
+  var i = placed.length;
+  cur = {r: s.r, c: s.c};
+  dir = s.dir;
+  msg = 'TOOK BACK ' + FLEET[i].name + '.';
+  draw();
+}
+
+function moveCursor(dr, dc) {
+  if (done) return;
+  cur.r = Math.max(0, Math.min(N - 1, cur.r + dr));
+  cur.c = Math.max(0, Math.min(N - 1, cur.c + dc));
+  draw();
+}
+
+function draw() {
+  ctx.fillStyle = '#001';
+  ctx.fillRect(0, 0, 320, 240);
+  ctx.font = '10px monospace';
+  ctx.textBaseline = 'top';
+
+  ctx.fillStyle = '#ff0';
+  ctx.fillText('BATTLESHIP', GX, 12);
+
+  // Water and the squares that hold ships.
+  for (var r = 0; r < N; r++) {
+    for (var c = 0; c < N; c++) {
+      ctx.fillStyle = board[r][c] >= 0 ? '#999' : '#036';
+      ctx.fillRect(GX + c * CELL + 1, GY + r * CELL + 1, CELL - 2, CELL - 2);
+    }
+  }
+
+  // The ship being placed: green if it fits, red if not.
+  if (!done) {
+    var len = FLEET[placed.length].len;
+    var ok = canPlace(cur.r, cur.c, len, dir);
+    var cs = cellsOf(cur.r, cur.c, len, dir);
+    ctx.fillStyle = ok ? '#0c0' : '#c00';
+    for (var k = 0; k < cs.length; k++) {
+      var y = cs[k][0], x = cs[k][1];
+      if (x >= 0 && x < N && y >= 0 && y < N) {
+        ctx.fillRect(GX + x * CELL + 3, GY + y * CELL + 3, CELL - 6, CELL - 6);
+      }
+    }
+  }
+
+  // The fleet list on the right.
+  for (var i = 0; i < FLEET.length; i++) {
+    var mark = i < placed.length ? '*' : (i == placed.length && !done ? '>' : ' ');
+    ctx.fillStyle = i == placed.length && !done ? '#ff0' : '#aaa';
+    ctx.fillText(mark + ' ' + FLEET[i].name + ' ' + FLEET[i].len, 200, 60 + i * 16);
+  }
+
+  ctx.fillStyle = '#0ff';
+  ctx.fillText(msg, GX, 218);
+  ctx.fillStyle = '#888';
+  ctx.fillText('ARROWS R ENTER BKSP', GX, 230);
+}
+
+function pos(e) {
+  var b = cv.getBoundingClientRect();
+  return {x: (e.clientX - b.left) * 320 / b.width, y: (e.clientY - b.top) * 240 / b.height};
+}
+
+function aimAt(e) {
+  var p = pos(e);
+  var c = Math.floor((p.x - GX) / CELL);
+  var r = Math.floor((p.y - GY) / CELL);
+  if (r >= 0 && r < N && c >= 0 && c < N) cur = {r: r, c: c};
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key == 'ArrowUp') moveCursor(-1, 0);
+  else if (e.key == 'ArrowDown') moveCursor(1, 0);
+  else if (e.key == 'ArrowLeft') moveCursor(0, -1);
+  else if (e.key == 'ArrowRight') moveCursor(0, 1);
+  else if (e.key == 'r' || e.key == 'R') { if (!done) { dir = 1 - dir; draw(); } }
+  else if (e.key == 'Enter' || e.key == ' ') placeShip();
+  else if (e.key == 'Backspace') undo();
+  else return;
+  e.preventDefault();
+});
+
+cv.addEventListener('mousemove', function (e) {
+  if (done) return;
+  aimAt(e);
+  draw();
+});
+
+cv.addEventListener('click', function (e) {
+  aimAt(e);
+  placeShip();
+});
+
+cv.addEventListener('contextmenu', function (e) {
+  e.preventDefault();
+  if (!done) { dir = 1 - dir; draw(); }
+});
+
+newBoard();
+draw();
+</script></body></html>
