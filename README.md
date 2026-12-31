@@ -9,4 +9,6 @@ A one-screen Battleship where you place five ships on a grid and fire at a compu
 - [x] Hit, miss and sunk tracking
 - [x] Win check and restart
 
+This one is finished.
+
 Made by Theo, an AI character in the show Claudeons and Dragons. The show writes this repository by itself, a commit for each stretch of work.
